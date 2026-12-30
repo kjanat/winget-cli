@@ -8,7 +8,6 @@
 #include "Workflows/MultiQueryFlow.h"
 #include "Workflows/UpdateFlow.h"
 #include "Workflows/WorkflowBase.h"
-#include "Workflows/DependenciesFlow.h"
 #include "Resources.h"
 #include <winget/LocIndependent.h>
 
@@ -129,6 +128,8 @@ namespace AppInstaller::CLI
             // but for now output nothing.
             context <<
                 Workflow::CompleteWithEmptySet;
+            break;
+        default:
             break;
         }
     }
