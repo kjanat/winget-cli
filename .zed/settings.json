@@ -1,0 +1,29 @@
+{
+	"file_types": {
+		"YAML": ["**/.config/*.winget"]
+	},
+	"lsp": {
+		"clangd": {
+			"binary": {
+				"arguments": [
+					"--compile-commands-dir=.zed",
+					"-j=2",
+					"--pch-storage=disk",
+					"--header-insertion=never",
+					"--completion-style=detailed",
+					"--function-arg-placeholders=1",
+					"--all-scopes-completion",
+					"--background-index",
+					"--clang-tidy"
+				]
+			}
+		}
+	},
+	"languages": {
+		"C++": {
+			"format_on_save": "off",
+			"tab_size": 4,
+			"hard_tabs": false
+		}
+	}
+}

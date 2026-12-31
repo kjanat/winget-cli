@@ -1,0 +1,96 @@
+# Windows x64 Debug build. Install the C++ workloads in .vsconfig first.
+[tools]
+dotnet = "10.0.405"
+powershell = "7.6.11"
+python = "3.14.8"
+
+[tools."http:nuget"]
+version = "7.6.0"
+url = "https://dist.nuget.org/win-x86-commandline/v{{ version }}/nuget.exe"
+checksum = "sha256:751ee5e79481626a428c1241dc7f94bca2739b32588e669715bc5fb54d8fb8a2"
+
+[env]
+VCPKG_MAX_CONCURRENCY = "3"
+WINGET_SDK = "10.0.26100.0"
+VSWHERE = '{{ get_env(name="ProgramFiles(x86)") }}\Microsoft Visual Studio\Installer\vswhere.exe'
+
+[tasks.doctor]
+description = "Check Windows build tools"
+shell = "pwsh -NoLogo -NoProfile -Command"
+run = '''
+$ErrorActionPreference = 'Stop'
+$vs = & $env:VSWHERE -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+if (!$vs) { throw 'Install Visual Studio with the components in .vsconfig.' }
+Get-Item "$vs\MSBuild\Current\Bin\amd64\MSBuild.exe", "$vs\VC\vcpkg\vcpkg.exe", "${env:ProgramFiles(x86)}\Windows Kits\10\bin\$env:WINGET_SDK\x64\makepri.exe" | Select-Object -ExpandProperty FullName
+Get-Command dotnet, nuget, python, pwsh, clangd, clang-tidy | Select-Object -ExpandProperty Source
+'''
+
+[tasks.deps]
+description = "Restore the native NuGet packages and x64 vcpkg manifest"
+shell = "pwsh -NoLogo -NoProfile -Command"
+run = '''
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+$vs = & $env:VSWHERE -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+$env:VCPKG_ROOT = Join-Path $vs 'VC\vcpkg'
+$cache = Join-Path $env:LOCALAPPDATA 'WinGetBuild\x64'
+nuget restore src\AppInstallerCLICore\packages.config -PackagesDirectory src\packages -ConfigFile src\nuget.config -NonInteractive
+./src/VcpkgPortOverlay/CreatePortOverlay.ps1 -StampFile "$PWD\src\VcpkgPortOverlay\.created"
+& "$env:VCPKG_ROOT\vcpkg.exe" install --triplet x64 --x-manifest-root=src --x-install-root=src/vcpkg_installed "--x-buildtrees-root=$cache\b" "--x-packages-root=$cache\p" "--downloads-root=$cache\downloads"
+'''
+
+[tasks.resources]
+description = "Generate English resources for unpackaged CLI runs"
+sources = ["src/AppInstallerCLIPackage/Shared/Strings/en-us/*.resw"]
+outputs = ["src/AppInstallerCLIPackage/bin/x64/Debug/resources.pri"]
+shell = "pwsh -NoLogo -NoProfile -Command"
+run = '''
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+$makepri = "${env:ProgramFiles(x86)}\Windows Kits\10\bin\$env:WINGET_SDK\x64\makepri.exe"
+$out = New-Item -ItemType Directory -Force src\AppInstallerCLIPackage\bin\x64\Debug
+& $makepri createconfig /cf "$out\priconfig.xml" /dq en-US /o
+& $makepri new /pr "$PWD\src\AppInstallerCLIPackage\Shared\Strings\en-us" /cf "$out\priconfig.xml" /of "$out\resources.pri" /in WinGet /o
+'''
+
+[tasks.build]
+description = "Build the native CLI and test runner"
+depends = ["deps", "resources"]
+shell = "pwsh -NoLogo -NoProfile -Command"
+run = '''
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+$vs = & $env:VSWHERE -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+$env:CL = "/MP$env:VCPKG_MAX_CONCURRENCY"
+foreach ($project in 'AppInstallerCLI', 'AppInstallerCLITests') {
+    & "$vs\MSBuild\Current\Bin\amd64\MSBuild.exe" "src\$project\$project.vcxproj" "/p:SolutionDir=$PWD\src\" /p:Platform=x64 /p:Configuration=Debug /p:PreferredToolArchitecture=x64 /p:VcpkgManifestInstall=false /m:1 /nologo /v:minimal
+    Copy-Item src\AppInstallerCLIPackage\bin\x64\Debug\resources.pri "src\x64\Debug\$project" -Force
+    if ($project -eq 'AppInstallerCLI') {
+        $bin = 'src\x64\Debug'
+        Copy-Item "$bin\WindowsPackageManager\WindowsPackageManager.dll", "$bin\Microsoft.Management.Configuration\Microsoft.Management.Configuration.dll" -Destination "$bin\AppInstallerCLI" -Force
+    }
+}
+'''
+
+[tasks.test]
+description = "Check command ordering and JSON output"
+depends = ["build"]
+shell = "pwsh -NoLogo -NoProfile -Command"
+run = '''
+$env:PATH = "$PWD\src\x64\Debug\Microsoft.Management.Configuration;$PWD\src\vcpkg_installed\x64\debug\bin;$env:PATH"
+& .\src\x64\Debug\AppInstallerCLITests\AppInstallerCLITests.exe 'EnsureCommandTreeConsistency,[JsonOutput]'
+exit $LASTEXITCODE
+'''
+
+[tasks.cli]
+description = "Run the locally built WinGet with the supplied arguments"
+shell = "pwsh -NoLogo -NoProfile -Command"
+run = '''
+& .\src\x64\Debug\AppInstallerCLI\winget.exe
+'''
+
+[tasks.zed]
+description = "Refresh clangd after build or project changes"
+shell = "pwsh -NoLogo -NoProfile -Command"
+run = 'python .zed/refresh-clangd.py'
+

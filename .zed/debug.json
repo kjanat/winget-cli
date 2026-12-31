@@ -1,0 +1,44 @@
+[
+  {
+    "label": "Debug WinGet CLI (x64 Debug)",
+    "build": {
+      "command": "msbuild",
+      "args": [
+        "src/AppInstallerCLI.sln",
+        "/p:Configuration=Debug",
+        "/p:Platform=x64",
+        "/m"
+      ],
+      "cwd": "$ZED_WORKTREE_ROOT"
+    },
+    "program": "$ZED_WORKTREE_ROOT/src/x64/Debug/AppInstallerCLI/winget.exe",
+    "args": ["--help"],
+    "request": "launch",
+    "adapter": "CodeLLDB",
+    "cwd": "$ZED_WORKTREE_ROOT"
+  },
+  {
+    "label": "Debug WinGet CLI - Custom Args (x64 Debug)",
+    "build": {
+      "command": "msbuild",
+      "args": [
+        "src/AppInstallerCLI.sln",
+        "/p:Configuration=Debug",
+        "/p:Platform=x64",
+        "/m"
+      ],
+      "cwd": "$ZED_WORKTREE_ROOT"
+    },
+    "program": "$ZED_WORKTREE_ROOT/src/x64/Debug/AppInstallerCLI/winget.exe",
+    "args": [],
+    "request": "launch",
+    "adapter": "CodeLLDB",
+    "cwd": "$ZED_WORKTREE_ROOT"
+  },
+  {
+    "label": "Attach to WinGet Process",
+    "request": "attach",
+    "adapter": "CodeLLDB",
+    "pid": "${command:pickProcess}"
+  }
+]
